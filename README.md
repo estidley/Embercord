@@ -1,8 +1,27 @@
 # Embercord for Phoenix
 
-This experimental Windows x64 fork adds native message collection, a draft character counter and a timestamp picker for Discord Phoenix. It runs in its own process with a toolbar owned by the Phoenix window. It does not load Vencord JavaScript plugins into Phoenix. The upstream Electron build below remains separate.
+This Vencord fork has two experimental implementations for Discord Phoenix on Windows. The original Electron build is separate.
 
-## Run the Phoenix tool
+## Inside Phoenix with Sunbird
+
+[embercord.js](phoenix/sunbird/embercord.js) targets the [Sunbird 0.8.4 plugin API](https://github.com/sunbird-tools/sunbird/blob/v0.8.4/crates/runtime/phoenix.d.ts). The plugin has been type-checked and tested with simulated events in Node and QuickJS. Live compatibility with Sunbird and Phoenix is unverified. Sunbird is a third-party runtime with access to the Discord process. The plugin has no extra permission grants and starts disabled.
+
+If you already use Sunbird, open **Settings → Sunbird → Plugins → + File**, select the JavaScript file and enable it. Review the code before enabling. The plugin does not require the Windows toolbar.
+
+- **MessageCollector** adds **Collect with Embercord** to the message menu. Run `/embercord` for a local panel with watch, copy and clear actions. Watch collects rows Phoenix renders for the selected channel, including older rows when scrolling. Stop it explicitly in the panel. Switching channels alone does not end a watch.
+- The session holds up to 250 messages in memory. A repeat rendering of a watched message updates its entry by ID. The collection can span multiple channels through manual selection. Switching accounts, unloading or clearing discards the data. **Copy collection as JSON** puts message text, IDs, timestamps and attachment names on the system clipboard. Clipboard history and sync may retain copies. Only archive chats you have permission to save.
+- **MessageLatency** shows approximate delay or clock skew in message headers when the client supplies a usable nonce. Adjust threshold, precision and self filtering in the plugin settings.
+- **NoPendingCount** can hide friend and message request badges on builds that support these controls. Both switches start off.
+
+This implementation does not fetch history, record voice or presence, retain deleted messages on purpose, or sync to a connector. A collected entry remains in memory if the original is deleted. The command does not send a chat message. The plugin does not use network APIs or persistent storage for messages.
+
+### Test the plugin
+
+Run `node phoenix/sunbird/test.mjs` from the checkout for simulated UI and account events. To run the same checks in QuickJS, pass the absolute path of a package.json where `quickjs-emscripten@0.31.0` is installed as the first argument. The test imports only this optional dependency and uses synthetic messages.
+
+## Windows toolbar
+
+The Windows toolbar runs separately, follows the Phoenix window and uses Windows accessibility labels. It needs no Sunbird installation.
 
 Open a conversation in the English Windows Phoenix client. From the checkout, run the following in PowerShell with .NET Framework 4.8 installed.
 
