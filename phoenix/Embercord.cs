@@ -70,7 +70,7 @@ class Embercord : Form {
         host = hwnd;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = false;
+        ShowInTaskbar = true;
         Text = "Embercord";
         AutoScaleMode = AutoScaleMode.None;
         ClientSize = new Size(298, 36);
@@ -104,6 +104,7 @@ class Embercord : Form {
         Controls.Add(b);
     }
     void Follow() {
+        if (GetWindow(Handle, 4) != host) SetWindowLongPtrW(Handle, -8, host);
         RECT r;
         if (!GetWindowRect(host,out r)) { Close(); return; }
         var active = GetForegroundWindow();
@@ -112,13 +113,8 @@ class Embercord : Form {
         Opacity = 1;
         if (!Visible) Show();
     }
-    protected override CreateParams CreateParams {
-        get {
-            var cp = base.CreateParams;
-            cp.Parent = host;
-            return cp;
-        }
-    }
+    [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, int command);
     protected override bool ShowWithoutActivation { get { return true; } }
     [STAThread] static int Main(string[] args) {
         SetProcessDPIAware();
