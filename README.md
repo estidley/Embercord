@@ -1,3 +1,29 @@
+# Embercord for Phoenix
+
+This experimental Windows x64 fork adds a native, on-demand message snapshot tool for Discord Phoenix. It runs in its own process with a toolbar owned by the Phoenix window. It does not load Vencord JavaScript plugins into Phoenix. The upstream Electron build below remains separate.
+
+## Run the Phoenix tool
+
+Open a conversation in the English Windows Phoenix client. From the checkout, run the following in PowerShell with .NET Framework 4.8 installed.
+
+```powershell
+.\phoenix\build.ps1
+.\phoenix\bin\Embercord.exe --test | Out-String
+.\phoenix\bin\Embercord.exe --probe | Out-String
+.\phoenix\bin\Embercord.exe
+```
+
+The test round-trips synthetic JSON in bin/test-data. The probe counts rows without saving them. Both return exit code zero on success.
+
+Bring Phoenix to the foreground. **Save visible chat** writes one local JSON file per click. **Files** opens the save directory. **X** closes the toolbar. Restart the tool if you restart Phoenix.
+
+Snapshots contain the conversation label, UTC capture time and the accessibility label of each visible message row, including partially visible rows. These labels may include author names, timestamps and other metadata. The files are plaintext under phoenix/bin/private. Keep them private and save only conversations you have permission to archive. The tool makes no network requests.
+
+Windows UI Automation exposes rendered labels, which can be incomplete. The tool cannot retrieve offscreen history, stable IDs, attachments, deleted messages, or background events. It does not implement the original MessageCollector connector, themes or Vencord plugin runtime. Tested against Phoenix 2.0.101652. UI changes or localization can break detection.
+
+---
+
+
 # Vencord
 
 ![](https://img.shields.io/github/package-json/v/Vendicated/Vencord?style=for-the-badge&logo=github&logoColor=d3869b&label=&color=1d2021&labelColor=282828)
