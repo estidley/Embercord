@@ -4,16 +4,16 @@ This Vencord fork has two experimental implementations for Discord Phoenix on Wi
 
 ## Inside Phoenix with Sunbird
 
-[embercord.js](phoenix/sunbird/embercord.js) targets the [Sunbird 0.8.4 plugin API](https://github.com/sunbird-tools/sunbird/blob/v0.8.4/crates/runtime/phoenix.d.ts). The plugin has been type-checked and tested with simulated events in Node and QuickJS. Live compatibility with Sunbird and Phoenix is unverified. Sunbird is a third-party runtime with access to the Discord process. The plugin has no extra permission grants and starts disabled.
+[embercord.js](phoenix/sunbird/embercord.js) targets the [Sunbird 0.8.4 plugin API](https://github.com/sunbird-tools/sunbird/blob/v0.8.4/crates/runtime/phoenix.d.ts). The plugin has been type-checked and tested with simulated events in Node and QuickJS. Live compatibility with Sunbird and Phoenix is unverified. Sunbird is a third-party runtime with access to the Discord process. The plugin starts disabled. Version 0.2.0 requests the Sunbird `gateway` grant, which permits observing gateway events and reading the local message cache. Review this broader access before enabling it. Sunbird requires a fresh install when permissions increase.
 
 If you already use Sunbird, open **Settings → Sunbird → Plugins → + File**, select the JavaScript file and enable it. Review the code before enabling. The plugin does not require the Windows toolbar.
 
-- **MessageCollector** adds **Collect with Embercord** to the message menu. Run `/embercord` for a local panel with watch, copy and clear actions. Watch collects rows Phoenix renders for the selected channel, including older rows when scrolling. Stop it explicitly in the panel. Switching channels alone does not end a watch.
+- **MessageCollector** adds **Collect with Embercord** to the message menu. Right-click a message and select **Embercord controls** to start a watch. The first action must come from a message menu because desktop slash commands lack account identity. Once a session is active, `/embercord` opens the local panel to stop, copy or clear. Watch collects rows Phoenix renders for the selected channel, including older rows when scrolling. Each header ID triggers an exact lookup in the watched channel's cache. Missing rows and bursts above 64 concurrent lookups can be skipped. Stop explicitly in the panel. Switching channels alone does not end a watch.
 - The session holds up to 250 messages in memory. A repeat rendering of a watched message updates its entry by ID. The collection can span multiple channels through manual selection. Switching accounts, unloading or clearing discards the data. **Copy collection as JSON** puts message text, IDs, timestamps and attachment names on the system clipboard. Clipboard history and sync may retain copies. Only archive chats you have permission to save.
-- **MessageLatency** shows approximate delay or clock skew in message headers when the client supplies a usable nonce. Adjust threshold, precision and self filtering in the plugin settings.
+- **MessageLatency** shows approximate delay or clock skew in message headers when the client supplies a usable nonce. While enabled, this keeps up to 512 message IDs, author IDs and nonces from incoming events in memory for timing. Self filtering requires a known account from the message menu.
 - **NoPendingCount** can hide friend and message request badges on builds that support these controls. Both switches start off.
 
-This implementation does not fetch history, record voice or presence, retain deleted messages on purpose, or sync to a connector. A collected entry remains in memory if the original is deleted. The command does not send a chat message. The plugin does not use network APIs or persistent storage for messages.
+This implementation does not fetch history from Discord, record voice or presence, or sync to a connector. A collected entry remains in memory if the original is deleted. The command does not send a chat message. The plugin does not use network APIs or persistent storage for messages.
 
 ### Test the plugin
 

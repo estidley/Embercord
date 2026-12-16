@@ -4,11 +4,26 @@ import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 
 const source = readFileSync(new URL("./embercord.js", import.meta.url), "utf8");
-assert.doesNotMatch(source, /^\/\/ @permissions/m);
+assert.deepEqual(source.match(/^\/\/ @permissions.*$/gm), ["// @permissions gateway"]);
 
 function fixture() {
     const hooks = { choices: [], hidden: new Set(), copied: [], toasts: [] };
+    hooks.cache = new Map();
+    hooks.reads = [];
     const phoenix = {
+        gateway: { messageCreate: "create" },
+        on(signal, fn) {
+            if (signal !== "create") throw Error("Unexpected subscription");
+            hooks.created = fn;
+        },
+        stores: {
+            async sql(query, key) {
+                if (query !== "SELECT v FROM messages WHERE k = ?" || !/^\d{20}:\d{20}$/.test(key)) throw Error("Unbounded read");
+                hooks.reads.push(key);
+                if (hooks.fail) throw Error("Cache unavailable");
+                return hooks.cache.has(key) ? [{ v: JSON.stringify(hooks.cache.get(key)) }] : [];
+            }
+        },
         onAccountSwitch(fn) { hooks.switchUser = fn; },
         onUnload(fn) { hooks.unload = fn; },
         settings: { define(schema) {
@@ -18,7 +33,7 @@ function fixture() {
         } },
         commands: { register(command) { hooks.command = command; } },
         ui: {
-            addMessageAction(action) { hooks.action = action; },
+            addMessageAction(action) { if (action.label === "Embercord controls") hooks.controls = action; else hooks.action = action; },
             addMessageAccessory(accessory) {
                 hooks.render = accessory.render;
                 return { update(id) { hooks.updated = id; } };
@@ -95,6 +110,41 @@ async function scenarios(h) {
     h.render(row());
     await choose(1);
     check(h.copied.length === 3, "account switch cancels open menu and drops data");
+    // Sunbird v0.8.4 desktop uses null account IDs for commands and omits
+    // everything but the ID in a message accessory.
+    const desktop = { channelId: "1", currentUserId: null };
+    const header = { ...desktop, channelId: null, messageId: row().messageId };
+    const key = "1".padStart(20, "0") + ":" + header.messageId.padStart(20, "0");
+    h.cache.set(key, row().message);
+    await h.command.execute("", desktop);
+    check(h.toasts.at(-1).includes("Right-click"), "require an account anchor");
+    check(await h.render(header) === null && !h.reads.length, "no default reads");
+    h.settings.latency = true;
+    h.created(row().message);
+    check(await h.render(header) === "Delay 2.500s" && !h.reads.length, "ID-only latency without reading content");
+    h.settings.latency = false;
+    h.choices.push(0);
+    await h.controls.onPress(row());
+    check(!h.reads.length, "wait for actual render");
+    const [first, repeat] = await Promise.all([h.render(header), h.render(header)]);
+    check(first === "Collected" && repeat === first && h.reads.length === 1 && h.reads[0] === key, "single scoped read");
+    const other = row(1);
+    h.cache.set(key.slice(0, 21) + other.messageId.padStart(20, "0"), { ...other.message, channel_id: "5" });
+    check(await h.render({ ...header, messageId: other.messageId }) === null, "reject mismatched cached channel");
+    check(await h.render({ ...header, messageId: row(2).messageId }) === null, "cache miss");
+    h.choices.push(1);
+    await h.command.execute("", desktop);
+    check(h.copied.at(-1).messages.length === 1 && h.copied.at(-1).messages[0].id === header.messageId, "desktop export");
+    const delayed = h.render(header);
+    h.switchUser();
+    check(await delayed === null, "cancel stale reads");
+    h.choices.push(0);
+    await h.controls.onPress(row());
+    h.fail = true;
+    await h.render(header);
+    const reads = h.reads.length;
+    await h.render(header);
+    check(h.reads.length === reads && h.toasts.at(-1).includes("stopped"), "cache failure stops watch");
     h.schema.friends.onChange(true);
     h.schema.requests.onChange(true);
     check(h.hidden.size === 2, "hide both counts");
