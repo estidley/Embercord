@@ -1,6 +1,6 @@
 # Embercord for Phoenix
 
-This experimental Windows x64 fork adds a native, on-demand message snapshot tool for Discord Phoenix. It runs in its own process with a toolbar owned by the Phoenix window. It does not load Vencord JavaScript plugins into Phoenix. The upstream Electron build below remains separate.
+This experimental Windows x64 fork adds native message collection, a draft character counter and a timestamp picker for Discord Phoenix. It runs in its own process with a toolbar owned by the Phoenix window. It does not load Vencord JavaScript plugins into Phoenix. The upstream Electron build below remains separate.
 
 ## Run the Phoenix tool
 
@@ -13,9 +13,19 @@ Open a conversation in the English Windows Phoenix client. From the checkout, ru
 .\phoenix\bin\Embercord.exe
 ```
 
-The test round-trips synthetic JSON in bin/test-data. The probe counts rows without saving them. Both return exit code zero on success.
+The test uses synthetic data for snapshot export, watch mode, timestamps and character-count thresholds. The probe checks the active message list twice without saving any messages. Both return exit code zero on success.
 
-Bring Phoenix to the foreground. **Save visible chat** writes one local JSON file per click. **Files** opens the save directory. **X** closes the toolbar. Restart the tool if you restart Phoenix.
+## Use the toolbar
+
+Bring Phoenix to the foreground. The toolbar follows the main window. Restart Embercord if you restart Phoenix.
+
+- **Save chat** saves the visible rows once to a JSON file.
+- **Watch chat** asks for confirmation before sampling the open conversation every two seconds. Click **Stop** to finish. Leaving Phoenix, losing the message list or detecting a change in the chat label, list identity or window title ends the session. Watch starts off each time. Each session writes a separate JSON Lines file with batches of newly observed labels.
+- **Tools** offers a local-time picker with nine Discord timestamp formats. Copy the result and paste it into the composer. The picker rejects ambiguous and nonexistent times during clock changes.
+- **Tools → Count draft** shows the character count on the Tools button. Choose a limit of 2,000 or 4,000. The counter reads the visible composer locally while active and discards the text. Click the count to turn it off. It starts disabled.
+- **Files** opens the save directory. **X** closes Embercord.
+
+Watch compares exact accessibility labels and the maximum number of identical rows seen together. Identical messages can merge, changes to labels can appear as new messages, and fast activity between samples can be missed. Conversation detection uses UI labels and runtime IDs, which are not stable Discord IDs. Stop before navigating to another chat.
 
 Snapshots contain the conversation label, UTC capture time and the accessibility label of each visible message row, including partially visible rows. These labels may include author names, timestamps and other metadata. The files are plaintext under phoenix/bin/private. Keep them private and save only conversations you have permission to archive. The tool makes no network requests.
 

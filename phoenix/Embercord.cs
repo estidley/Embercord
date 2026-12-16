@@ -10,7 +10,7 @@ using System.Windows.Automation;
 using System.Windows.Forms;
 using System.Linq;
 
-class Embercord : Form {
+partial class Embercord : Form {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
@@ -22,6 +22,7 @@ class Embercord : Form {
     static readonly string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "private");
     static readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16777216 };
     class Snapshot {
+        [System.Web.Script.Serialization.ScriptIgnore] public string identity;
         public string capturedUtc;
         public string conversation;
         public List<string> messages = new List<string>();
@@ -44,7 +45,8 @@ class Embercord : Form {
         var chat = lists.Cast<AutomationElement>().SingleOrDefault(x =>
             !x.Current.IsOffscreen && x.Current.Name.StartsWith("Messages in ", StringComparison.OrdinalIgnoreCase));
         if (chat == null) throw new Exception("No English message list found. Open a Phoenix conversation.");
-        var snap = new Snapshot { capturedUtc = DateTime.UtcNow.ToString("o"), conversation = chat.Current.Name };
+        var title = root.Current.Name;
+        var snap = new Snapshot { identity = title + "\n" + String.Join(".", chat.GetRuntimeId()), capturedUtc = DateTime.UtcNow.ToString("o"), conversation = chat.Current.Name };
         var bounds = chat.Current.BoundingRectangle;
         bounds.Intersect(root.Current.BoundingRectangle);
         var rows = chat.FindAll(TreeScope.Children,
@@ -55,7 +57,7 @@ class Embercord : Form {
             string name = props.Name;
             if (!String.IsNullOrWhiteSpace(name)) snap.messages.Add(name);
         }
-        if (chat.Current.Name != snap.conversation || snap.messages.Count == 0)
+        if (root.Current.Name != title || chat.Current.Name != snap.conversation || snap.messages.Count == 0)
             throw new Exception("No stable visible rows. Try again.");
         return snap;
     }
@@ -73,23 +75,26 @@ class Embercord : Form {
         ShowInTaskbar = true;
         Text = "Embercord";
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(298, 36);
+        ClientSize = new Size(490, 36);
         BackColor = Color.FromArgb(38,32,41);
         Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        Setup(save, "Embercord  |  Save visible chat", 0, 216);
+        Setup(save, "Embercord  |  Save chat", 0, 176);
         save.ForeColor = Color.FromArgb(255,183,122);
         save.Click += delegate {
             try {
                 var snap = Read(host);
                 Write(snap, folder);
-                save.Text = "Saved " + snap.messages.Count + " rows  |  Save again";
+                save.Text = "Saved " + snap.messages.Count + " rows";
             } catch (Exception e) { MessageBox.Show(this, e.Message, "Embercord"); }
         };
+        Setup(watchButton, "Watch chat", 176, 130);
+        watchButton.Click += delegate { ToggleWatch(); };
+        SetupTools();
         var open = new Button();
-        Setup(open, "Files", 216, 48);
+        Setup(open, "Files", 408, 48);
         open.Click += delegate { Directory.CreateDirectory(folder); Process.Start("explorer.exe", "\"" + folder + "\""); };
         var close = new Button();
-        Setup(close, "X", 264, 34);
+        Setup(close, "X", 456, 34);
         close.Click += delegate { Close(); };
         timer.Tick += delegate { Follow(); };
         timer.Start();
@@ -107,11 +112,14 @@ class Embercord : Form {
         if (GetWindow(Handle, 4) != host) SetWindowLongPtrW(Handle, -8, host);
         RECT r;
         if (!GetWindowRect(host,out r)) { Close(); return; }
+        if (dialog || !Enabled) return;
         var active = GetForegroundWindow();
-        if ((active != host && active != Handle) || IsIconic(host)) { Hide(); return; }
+        if ((active != host && active != Handle) || IsIconic(host)) { if (watch != null) StopWatch("Watch chat"); Hide(); return; }
         Location = new Point(Math.Max(r.left, r.right - Width - 160), r.top + 38);
         Opacity = 1;
         if (!Visible) Show();
+        PollChat();
+        CountCharacters();
     }
     [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, int command);
@@ -120,17 +128,23 @@ class Embercord : Form {
         SetProcessDPIAware();
         Application.EnableVisualStyles();
         if (args.Contains("--test")) {
+            TestTools();
+            TestWatch(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-data",Guid.NewGuid().ToString("N")));
             var sample = new Snapshot { conversation = "test", capturedUtc = "test" };
             sample.messages.Add("hello\n\"world\" \u2605");
             string path = Write(sample, Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-data"));
             var parsed = json.Deserialize<Snapshot>(File.ReadAllText(path));
+            Console.WriteLine("Watch, timestamp and counter tests passed.");
             return parsed.messages.Single() == sample.messages.Single() ? 0 : 1;
         }
         var hwnd = Phoenix();
         if (args.Contains("--probe")) {
             try {
                 var s = Read(hwnd);
-                Console.WriteLine("Phoenix detected. Visible message rows: " + s.messages.Count);
+                System.Threading.Thread.Sleep(2100);
+                var repeated = Read(hwnd);
+                if (s.identity != repeated.identity || s.conversation != repeated.conversation) return 2;
+                Console.WriteLine("Stable Phoenix conversation. Visible message rows: " + s.messages.Count);
                 return 0;
             } catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
         }
